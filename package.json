@@ -1,0 +1,24 @@
+{
+  "name": "whiteboard-surface7",
+  "private": true,
+  "version": "0.1.0",
+  "description": "教學用白板：Surface 觸控筆與觸控優化的 PWA",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/make-icons.mjs",
+    "deploy": "node scripts/deploy.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438",
+    "perfect-freehand": "^1.2.3"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}
