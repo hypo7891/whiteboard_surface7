@@ -8,6 +8,9 @@ import type { AppContext, PointerInfo, Tool } from './tool';
 
 /** 筆停住時，在這個螢幕距離內的抖動不算移動 */
 const HOLD_JITTER_PX = 6;
+/** 筆尖預測：往前估算多少毫秒、最多多長（螢幕像素） */
+const PREDICT_AHEAD_MS = 16;
+const MAX_PREDICT_PX = 18;
 
 interface InkPresenter {
   updateInkTrailStartPoint(e: PointerEvent, style: { color: string; diameter: number }): void;
@@ -26,6 +29,10 @@ export class PenTool implements Tool {
   private holdTimer = 0;
   private anchor: [number, number] = [0, 0];
   private presenter: InkPresenter | null = null;
+  /** 預測的筆尖位置（只畫在畫面上，不存檔） */
+  private predicted: Pt[] = [];
+  /** 最近兩個真實取樣點，用來自己估算預測位置 */
+  private recent: PointerInfo[] = [];
 
   constructor(private app: AppContext) {
     app.renderer.addOverlay((ctx) => this.drawOverlay(ctx));
@@ -47,6 +54,8 @@ export class PenTool implements Tool {
     this.size = preset.size / camera.scale;
     this.sim = p.kind !== 'pen';
     this.pts = [[p.x, p.y, this.pressure(p)]];
+    this.predicted = [];
+    this.recent = [p];
     this.snapped = null;
     this.active = true;
     this.anchor = [p.sx, p.sy];
@@ -67,6 +76,7 @@ export class PenTool implements Tool {
       return;
     }
     for (const p of list) this.pts.push([p.x, p.y, this.pressure(p)]);
+    this.recent = [...this.recent, ...list].slice(-2);
     if (dist(last.sx, last.sy, this.anchor[0], this.anchor[1]) > HOLD_JITTER_PX) {
       this.anchor = [last.sx, last.sy];
       this.restartHold();
@@ -115,6 +125,7 @@ export class PenTool implements Tool {
       this.app.board.add(stroke);
     }
     this.pts = [];
+    this.predicted = [];
     this.snapped = null;
   }
 
@@ -122,8 +133,43 @@ export class PenTool implements Tool {
     clearTimeout(this.holdTimer);
     this.active = false;
     this.pts = [];
+    this.predicted = [];
     this.snapped = null;
     this.app.renderer.invalidate('overlay');
+  }
+
+  /**
+   * 筆尖預測：顯示時把線條多畫到筆尖「接下來」的位置，抵銷畫面更新的延遲。
+   * 有瀏覽器的預測點就用；沒有（例如 iPad Safari）就用最近的速度估算一小段。
+   */
+  predict(list: PointerInfo[]) {
+    if (!this.active || this.snapped) return;
+    const last = this.recent[this.recent.length - 1];
+    if (!last) return;
+    const maxLen = MAX_PREDICT_PX / this.app.camera.scale;
+    let target: [number, number] | null = null;
+    if (list.length) {
+      const p = list[list.length - 1];
+      target = [p.x, p.y];
+    } else if (this.recent.length === 2 && last.kind === 'pen') {
+      const prev = this.recent[0];
+      const dt = last.t - prev.t;
+      if (dt > 0 && dt < 50) {
+        const k = PREDICT_AHEAD_MS / dt;
+        target = [last.x + (last.x - prev.x) * k, last.y + (last.y - prev.y) * k];
+      }
+    }
+    this.predicted = [];
+    if (target) {
+      let dx = target[0] - last.x;
+      let dy = target[1] - last.y;
+      const len = Math.hypot(dx, dy);
+      if (len > maxLen) {
+        dx *= maxLen / len;
+        dy *= maxLen / len;
+      }
+      if (len > 0.01) this.predicted = [[last.x + dx, last.y + dy, this.pressure(last)]];
+    }
   }
 
   private pressure(p: PointerInfo): number {
@@ -162,7 +208,8 @@ export class PenTool implements Tool {
       drawShape(ctx, preview, dark);
     } else {
       ctx.fillStyle = displayColor(this.color, dark);
-      ctx.fill(strokePath(this.pts, strokeOptions(this.kind, this.size, this.sim, false)));
+      const pts = this.predicted.length ? this.pts.concat(this.predicted) : this.pts;
+      ctx.fill(strokePath(pts, strokeOptions(this.kind, this.size, this.sim, false)));
     }
   }
 }

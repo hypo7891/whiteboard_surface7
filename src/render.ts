@@ -25,7 +25,8 @@ export function strokeOptions(kind: StrokeItem['kind'], size: number, sim: boole
     size,
     thinning: sim ? 0.45 : 0.55,
     smoothing: 0.55,
-    streamline: 0.4,
+    // streamline 越大線條越平滑，但線尾會落後筆尖；觸控筆本身已經很穩，用小一點的值
+    streamline: sim ? 0.4 : 0.15,
     simulatePressure: sim,
     // Surface Pen 輕壓時也要看得清楚：把壓力往上拉一點
     easing: (t) => Math.sin((Math.min(1, t) * Math.PI) / 2),
@@ -275,6 +276,8 @@ export class Renderer {
     readonly camera: Camera,
   ) {
     this.images = new ImageStore(board, () => this.invalidate('main'));
+    // 低延遲模式：Chromium 會讓這層繞過部分合成流程，筆跡更跟手（Safari 會忽略此設定）
+    overlayCanvas.getContext('2d', { desynchronized: true });
     board.on((e) => {
       if (e === 'bg') this.invalidate('bg', 'main');
       else if (e === 'items' || e === 'load') this.invalidate('bg', 'main', 'overlay');

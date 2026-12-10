@@ -55,6 +55,18 @@ export class InputRouter {
       if (e.pointerType === 'pen' && !this.toolPointer) this.setHover(false);
     });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
+    // iPad Safari：只靠 touch-action 擋不住所有系統手勢（選字放大鏡、捲動、邊緣滑動返回、
+    // 雙擊縮放），這些手勢會讓 Safari 送出 pointercancel，把正在寫的那一筆中途打斷。
+    // 直接取消 touch 事件的預設行為（不影響 pointer 事件）。
+    const stop = (e: Event) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+      el.addEventListener(t, stop, { passive: false });
+    }
+    for (const t of ['gesturestart', 'gesturechange', 'gestureend', 'selectstart', 'dblclick']) {
+      el.addEventListener(t, stop);
+    }
     el.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
     // 定時檢查，讓工具列上的「手指模式」指示會自己切換
     window.setInterval(() => this.emitFingerMode(), 500);
@@ -225,6 +237,9 @@ export class InputRouter {
       const evs = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
       const list = (evs.length ? evs : [e]).map((ce) => this.info(ce));
       this.toolPointer.tool.move(list);
+      // 瀏覽器提供的預測點（筆尖接下來可能的位置），讓筆跡看起來跟得上筆尖
+      const pred = typeof e.getPredictedEvents === 'function' ? e.getPredictedEvents() : [];
+      this.toolPointer.tool.predict?.(pred.map((pe) => this.info(pe)));
       return;
     }
     if (this.mousePan && this.mousePan.id === e.pointerId) {

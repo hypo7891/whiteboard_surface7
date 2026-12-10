@@ -95,6 +95,8 @@ export class TextTool implements Tool {
     this.uiRoot.appendChild(ta);
     this.editor = ta;
     this.position();
+    // iPad 只在使用者操作的事件裡同步呼叫 focus() 才會跳出鍵盤
+    ta.focus();
     requestAnimationFrame(() => {
       ta.focus();
       ta.setSelectionRange(ta.value.length, ta.value.length);

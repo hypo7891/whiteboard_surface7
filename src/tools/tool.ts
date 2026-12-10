@@ -39,6 +39,8 @@ export interface Tool {
   down(p: PointerInfo): void;
   /** pts 是這次事件合併的所有取樣點（getCoalescedEvents），最後一個是最新的 */
   move(pts: PointerInfo[]): void;
+  /** 瀏覽器預測的下一段位置（只用來顯示，不存進白板）；空陣列表示瀏覽器不支援 */
+  predict?(pts: PointerInfo[]): void;
   up(p: PointerInfo): void;
   /** 被打斷（例如手指改成雙指縮放）：放棄這一筆 */
   cancel(): void;

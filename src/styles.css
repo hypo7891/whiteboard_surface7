@@ -24,11 +24,14 @@ body {
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+  /* iPad：長按不要跳出「拷貝／分享」選單和放大鏡 */
+  -webkit-touch-callout: none;
 }
 
 #stage {
   position: fixed;
   inset: 0;
+  touch-action: none;
 }
 
 #stage canvas {

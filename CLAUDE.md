@@ -1,6 +1,6 @@
 # 專案說明（給維護程式的 Claude）
 
-教學用白板 PWA，主要在 Surface（Windows + Edge）上以觸控筆和手指操作，投影方式是鏡像。使用者是老師，不寫程式；需求由老師提出、在 Surface 上測試，程式由 Claude 撰寫和修改。
+教學用白板 PWA，主要在 Surface（Windows + Edge）上以觸控筆和手指操作，投影方式是鏡像。老師也會在 iPad（Safari + Apple Pencil）上使用：Safari 沒有 Delegated Ink、資料夾存檔（File System Access API），筆跡延遲靠較小的 streamline 和筆尖預測（`PenTool.predict`）補償，系統手勢靠 `input.ts` 取消 touch 事件預設行為擋下。使用者是老師，不寫程式；需求由老師提出、在 Surface 上測試，程式由 Claude 撰寫和修改。
 
 - 回覆和程式註解用繁體中文。
 - 技術：TypeScript + Vite + 原生 Canvas 2D，不使用 UI 框架。依賴只有 `perfect-freehand`（筆跡外形）和 `pdfjs-dist`（PDF 匯入，動態載入）。
