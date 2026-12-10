@@ -4,6 +4,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 // base: './' 讓同一份建置可以放在 GitHub Pages 的子路徑（/repo-name/）底下。
 export default defineConfig({
   base: './',
+  // 建置時間：顯示在診斷面板（?debug），用來確認 iPad 上跑的是不是新版
+  define: {
+    __BUILD_TIME__: JSON.stringify(
+      new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }),
+    ),
+  },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',

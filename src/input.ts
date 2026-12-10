@@ -240,6 +240,7 @@ export class InputRouter {
       // 瀏覽器提供的預測點（筆尖接下來可能的位置），讓筆跡看起來跟得上筆尖
       const pred = typeof e.getPredictedEvents === 'function' ? e.getPredictedEvents() : [];
       this.toolPointer.tool.predict?.(pred.map((pe) => this.info(pe)));
+      this.app.renderer.flushOverlay();
       return;
     }
     if (this.mousePan && this.mousePan.id === e.pointerId) {

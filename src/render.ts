@@ -337,20 +337,37 @@ export class Renderer {
       this.applyWorld(ctx);
       drawItems(ctx, this.board.items, view, this.board.bg, this.images);
     }
-    if (this.dirtyOverlay) {
-      this.dirtyOverlay = false;
-      const ctx = this.overlayCanvas.getContext('2d')!;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
-      let again = false;
-      for (const fn of this.overlayDrawers) {
-        ctx.save();
-        this.applyWorld(ctx);
-        if (fn(ctx, now)) again = true;
-        ctx.restore();
-      }
-      if (again) this.invalidate('overlay');
-    }
+    if (this.dirtyOverlay) this.renderOverlay(now);
     for (const fn of this.afterRender) fn();
+  }
+
+  /**
+   * 立刻重畫 overlay，不等下一次 requestAnimationFrame。
+   * 筆在移動時呼叫，讓最新的筆跡盡早出現在畫面上（iPad 上可少掉一個畫面的延遲）。
+   * 背景或主畫面也需要重畫時就不提前，以免各層畫面不同步而閃爍。
+   */
+  flushOverlay() {
+    if (!this.dirtyOverlay || this.dirtyMain || this.dirtyBg) return;
+    this.renderOverlay(performance.now());
+  }
+
+  /** 畫 overlay 花費的最長毫秒數（診斷面板讀取後歸零） */
+  maxOverlayMs = 0;
+
+  private renderOverlay(now: number) {
+    const t0 = performance.now();
+    this.dirtyOverlay = false;
+    const ctx = this.overlayCanvas.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
+    let again = false;
+    for (const fn of this.overlayDrawers) {
+      ctx.save();
+      this.applyWorld(ctx);
+      if (fn(ctx, now)) again = true;
+      ctx.restore();
+    }
+    if (again) this.invalidate('overlay');
+    this.maxOverlayMs = Math.max(this.maxOverlayMs, performance.now() - t0);
   }
 }

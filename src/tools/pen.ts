@@ -8,9 +8,14 @@ import type { AppContext, PointerInfo, Tool } from './tool';
 
 /** 筆停住時，在這個螢幕距離內的抖動不算移動 */
 const HOLD_JITTER_PX = 6;
-/** 筆尖預測：往前估算多少毫秒、最多多長（螢幕像素） */
-const PREDICT_AHEAD_MS = 16;
-const MAX_PREDICT_PX = 18;
+/**
+ * 筆尖預測：往前估算多少毫秒、最多多長（螢幕像素）。
+ * iPad Safari 從筆移動到畫面出現大約慢 2～3 個畫面，所以預測約 2 個畫面。
+ */
+const PREDICT_AHEAD_MS = 30;
+const MAX_PREDICT_PX = 28;
+/** 用最近這段時間內的取樣點平均速度，預測比較穩定 */
+const VELOCITY_WINDOW_MS = 40;
 
 interface InkPresenter {
   updateInkTrailStartPoint(e: PointerEvent, style: { color: string; diameter: number }): void;
@@ -31,7 +36,7 @@ export class PenTool implements Tool {
   private presenter: InkPresenter | null = null;
   /** 預測的筆尖位置（只畫在畫面上，不存檔） */
   private predicted: Pt[] = [];
-  /** 最近兩個真實取樣點，用來自己估算預測位置 */
+  /** 最近幾個真實取樣點，用來自己估算預測位置 */
   private recent: PointerInfo[] = [];
 
   constructor(private app: AppContext) {
@@ -76,7 +81,7 @@ export class PenTool implements Tool {
       return;
     }
     for (const p of list) this.pts.push([p.x, p.y, this.pressure(p)]);
-    this.recent = [...this.recent, ...list].slice(-2);
+    this.recent = [...this.recent, ...list].slice(-8);
     if (dist(last.sx, last.sy, this.anchor[0], this.anchor[1]) > HOLD_JITTER_PX) {
       this.anchor = [last.sx, last.sy];
       this.restartHold();
@@ -151,12 +156,19 @@ export class PenTool implements Tool {
     if (list.length) {
       const p = list[list.length - 1];
       target = [p.x, p.y];
-    } else if (this.recent.length === 2 && last.kind === 'pen') {
-      const prev = this.recent[0];
-      const dt = last.t - prev.t;
-      if (dt > 0 && dt < 50) {
+    } else if (last.kind === 'pen') {
+      // 取時間窗內最早的點，用平均速度往前推
+      let first: PointerInfo | null = null;
+      for (const r of this.recent) {
+        if (last.t - r.t <= VELOCITY_WINDOW_MS && r !== last) {
+          first = r;
+          break;
+        }
+      }
+      const dt = first ? last.t - first.t : 0;
+      if (first && dt > 0) {
         const k = PREDICT_AHEAD_MS / dt;
-        target = [last.x + (last.x - prev.x) * k, last.y + (last.y - prev.y) * k];
+        target = [last.x + (last.x - first.x) * k, last.y + (last.y - first.y) * k];
       }
     }
     this.predicted = [];
