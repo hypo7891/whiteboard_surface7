@@ -23,6 +23,19 @@ export function installDebugHud(target: HTMLElement, renderer: Renderer) {
   let frames = 0;
   let lastType = '-';
   let lastPressure = 0;
+  // 起筆：落筆到第一次移動事件的時間（iPad 若要先移動一段距離才送移動事件，這個值會偏大）
+  let downT = -1;
+  let firstMoveMs = -1;
+  let mainMax5s: number[] = [];
+  // 主執行緒卡頓：每 16ms 排一次計時器，實際晚了多久就代表網頁忙了多久
+  let jankMax = 0;
+  let jankHist: number[] = [];
+  let expect = performance.now() + 16;
+  setInterval(() => {
+    const now = performance.now();
+    jankMax = Math.max(jankMax, now - expect);
+    expect = now + 16;
+  }, 16);
   const hasCoalesced = typeof PointerEvent !== 'undefined' && 'getCoalescedEvents' in PointerEvent.prototype;
   const hasPredicted = typeof PointerEvent !== 'undefined' && 'getPredictedEvents' in PointerEvent.prototype;
 
@@ -31,6 +44,10 @@ export function installDebugHud(target: HTMLElement, renderer: Renderer) {
     (e) => {
       if (e.buttons === 0) return; // 只統計「按著」的移動
       moves++;
+      if (downT >= 0) {
+        firstMoveMs = e.timeStamp - downT;
+        downT = -1;
+      }
       lastType = e.pointerType;
       lastPressure = e.pressure;
       samples += hasCoalesced ? Math.max(1, e.getCoalescedEvents().length) : 1;
@@ -45,6 +62,7 @@ export function installDebugHud(target: HTMLElement, renderer: Renderer) {
     { capture: true, passive: true },
   );
   target.addEventListener('pointercancel', () => cancels++, { capture: true, passive: true });
+  target.addEventListener('pointerdown', (e) => (downT = e.timeStamp), { capture: true, passive: true });
 
   const tick = () => {
     frames++;
@@ -65,11 +83,17 @@ export function installDebugHud(target: HTMLElement, renderer: Renderer) {
       `取樣點   ${Math.round(samples / sec)} 點/秒${hasCoalesced ? '' : '（不支援合併點）'}`,
       `瀏覽器預測 ${hasPredicted ? `${predicted} 點` : '不支援（使用自行估算）'}`,
       `處理延遲 平均 ${moves ? (delaySum / moves).toFixed(1) : '-'} ms　最大 ${moves ? delayMax.toFixed(1) : '-'} ms`,
-      `繪製耗時 最大 ${renderer.maxOverlayMs.toFixed(1)} ms`,
+      `繪製耗時 筆跡 ${renderer.maxOverlayMs.toFixed(1)} ms　整頁 ${Math.max(...mainMax5s, 0).toFixed(1)} ms（5 秒內）`,
+      `網頁卡頓 最大 ${Math.max(...jankHist, 0).toFixed(0)} ms（5 秒內）`,
+      `落筆到開始移動 ${firstMoveMs >= 0 ? firstMoveMs.toFixed(0) + ' ms' : '-'}`,
       `中斷次數 ${cancels}`,
     ].join('\n');
     moves = samples = predicted = frames = 0;
     delaySum = delayMax = 0;
     renderer.maxOverlayMs = 0;
+    mainMax5s = [...mainMax5s, renderer.maxMainMs].slice(-5);
+    renderer.maxMainMs = 0;
+    jankHist = [...jankHist, jankMax].slice(-5);
+    jankMax = 0;
   }, 1000);
 }

@@ -12,7 +12,13 @@ import type { BoardFile } from './types';
 
 const EXT = '.whiteboard';
 const THUMB_DIR = '.thumbs';
-const SAVE_DELAY_MS = 1500;
+/**
+ * 存檔會占用網頁一小段時間（iPad 上尤其明顯），寫字時存檔會讓下一筆卡住。
+ * 所以要等筆或手指停下這麼久之後才存；切換程式或關閉時則立刻存。
+ */
+const SAVE_IDLE_MS = 4000;
+/** 縮圖要畫整塊白板，等更久沒操作才做 */
+const THUMB_IDLE_MS = 12000;
 
 export type SaveStatus = 'no-folder' | 'need-permission' | 'saving' | 'saved' | 'error';
 
@@ -48,6 +54,10 @@ export class Storage {
   private fileName: string | null = null;
   private savedRevision = -1;
   private timer = 0;
+  private thumbTimer = 0;
+  private thumbDue = false;
+  /** 最後一次有筆或手指操作的時間 */
+  private lastActivity = 0;
   private saving: Promise<void> | null = null;
   private again = false;
   /** 曾因存檔失敗而暫存草稿，下次成功存檔後要清掉 */
@@ -64,9 +74,26 @@ export class Storage {
     });
     // 切到別的程式或關閉前，立刻存
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') void this.saveNow();
+      if (document.visibilityState === 'hidden') void this.saveNow().then(() => this.flushThumb());
     });
     window.addEventListener('pagehide', () => void this.saveNow());
+    // 記錄操作時間：寫字、拖曳時延後存檔
+    const active = () => (this.lastActivity = performance.now());
+    window.addEventListener('pointerdown', active, { capture: true, passive: true });
+    window.addEventListener('pointerup', active, { capture: true, passive: true });
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.buttons) active();
+      },
+      { capture: true, passive: true },
+    );
+  }
+
+  /** 距離上次操作還不夠久 → 回傳還要等多少毫秒；夠久則回傳 0 */
+  private idleWait(idleMs: number): number {
+    const idle = performance.now() - this.lastActivity;
+    return idle >= idleMs ? 0 : idleMs - idle + 50;
   }
 
   onStatus(fn: (s: SaveStatus) => void) {
@@ -126,9 +153,41 @@ export class Storage {
     return true;
   }
 
-  scheduleSave(delay = SAVE_DELAY_MS) {
+  /** 安排存檔：等使用者停下來（SAVE_IDLE_MS）才真的存 */
+  scheduleSave(delay = SAVE_IDLE_MS) {
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => void this.saveNow(), delay);
+    this.timer = window.setTimeout(() => this.saveWhenIdle(), delay);
+  }
+
+  private saveWhenIdle() {
+    const wait = this.idleWait(SAVE_IDLE_MS);
+    if (wait > 0) {
+      this.timer = window.setTimeout(() => this.saveWhenIdle(), wait);
+      return;
+    }
+    void this.saveNow();
+  }
+
+  private scheduleThumb() {
+    this.thumbDue = true;
+    clearTimeout(this.thumbTimer);
+    const run = () => {
+      const wait = this.idleWait(THUMB_IDLE_MS);
+      if (wait > 0) {
+        this.thumbTimer = window.setTimeout(run, wait);
+        return;
+      }
+      this.flushThumb();
+    };
+    this.thumbTimer = window.setTimeout(run, THUMB_IDLE_MS);
+  }
+
+  /** 立刻寫縮圖（若有待寫的） */
+  private flushThumb() {
+    clearTimeout(this.thumbTimer);
+    if (!this.thumbDue || !this.fileName || !this.dir) return;
+    this.thumbDue = false;
+    void this.writeThumb(this.fileName);
   }
 
   /** 立刻存檔（若內容沒變則略過） */
@@ -172,7 +231,7 @@ export class Storage {
         this.draftPending = false;
         void this.clearDraft();
       }
-      void this.writeThumb(this.fileName);
+      this.scheduleThumb();
     } catch (e) {
       console.error('存檔失敗', e);
       const perm = await this.dir.queryPermission({ mode: 'readwrite' }).catch(() => 'denied');

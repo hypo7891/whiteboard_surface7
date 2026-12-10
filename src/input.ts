@@ -133,6 +133,8 @@ export class InputRouter {
       /* 有些情況無法捕捉，不影響 */
     }
     tool.down(this.info(e));
+    // 落筆的那一點立刻畫出來，不等下一個畫面
+    this.app.renderer.flushOverlay();
   }
 
   private cancelTool() {

@@ -280,7 +280,9 @@ export class Renderer {
     overlayCanvas.getContext('2d', { desynchronized: true });
     board.on((e) => {
       if (e === 'bg') this.invalidate('bg', 'main');
-      else if (e === 'items' || e === 'load') this.invalidate('bg', 'main', 'overlay');
+      // 背景只和底色、格線、相機有關；新增筆跡時不用重畫背景
+      else if (e === 'items') this.invalidate('main', 'overlay');
+      else if (e === 'load') this.invalidate('bg', 'main', 'overlay');
     });
     camera.onChange(() => this.invalidate('bg', 'main', 'overlay'));
     window.addEventListener('resize', () => this.resize());
@@ -330,12 +332,14 @@ export class Renderer {
       drawBackground(ctx, this.board.bg, view, this.camera.scale * this.dpr, this.bgCanvas.width, this.bgCanvas.height);
     }
     if (this.dirtyMain) {
+      const t0 = performance.now();
       this.dirtyMain = false;
       const ctx = this.mainCanvas.getContext('2d')!;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, this.mainCanvas.width, this.mainCanvas.height);
       this.applyWorld(ctx);
       drawItems(ctx, this.board.items, view, this.board.bg, this.images);
+      this.maxMainMs = Math.max(this.maxMainMs, performance.now() - t0);
     }
     if (this.dirtyOverlay) this.renderOverlay(now);
     for (const fn of this.afterRender) fn();
@@ -353,6 +357,8 @@ export class Renderer {
 
   /** 畫 overlay 花費的最長毫秒數（診斷面板讀取後歸零） */
   maxOverlayMs = 0;
+  /** 重畫主畫面花費的最長毫秒數（診斷面板讀取後歸零） */
+  maxMainMs = 0;
 
   private renderOverlay(now: number) {
     const t0 = performance.now();
